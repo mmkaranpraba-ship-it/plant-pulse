@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plant Pulse - Production Loss Intelligence</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+    <style>
+        body { background-color: #f0f2f5; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        
+        .header-section {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: white;
+            padding: 1.5rem 0;
+            border-radius: 0 0 20px 20px;
+            margin-bottom: 2rem;
+        }
+        
+        .kpi-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.25rem;
+            transition: transform 0.2s;
+            border-left: 4px solid;
+            height: 100%;
+        }
+        
+        .kpi-card:hover { transform: translateY(-4px); box-shadow: 0 8px 20px rgba(0,0,0,0.1); }
+        .kpi-card .kpi-value { font-size: 2rem; font-weight: bold; margin: 0.25rem 0; }
+        .kpi-card .kpi-label { color: #6c757d; font-size: 0.85rem; font-weight: 600; }
+        .kpi-card .kpi-sub { font-size: 0.8rem; color: #6c757d; }
+        
+        .card { border-radius: 12px; border: none; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .card-header { background: transparent; border-bottom: 1px solid #e9ecef; font-weight: 600; }
+        
+        .loss-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .loss-item:last-child { border-bottom: none; }
+        .loss-bar { height: 24px; border-radius: 6px; transition: width 1s; }
+        
+        .badge-running { background: #28a745; color: white; }
+        .badge-stopped { background: #dc3545; color: white; }
+        .badge-idle { background: #ffc107; color: black; }
+        
+        .summary-box {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 1.25rem;
+            border-left: 4px solid #0d6efd;
+        }
+        
+        .financial-impact {
+            background: linear-gradient(135deg, #dc3545, #ff6b6b);
+            color: white;
+            border-radius: 12px;
+            padding: 1.25rem;
+        }
+        
+        .waterfall-container {
+            padding: 0.5rem;
+        }
+        
+        .waterfall-item {
+            display: flex;
+            align-items: center;
+            margin: 0.25rem 0;
+        }
+        
+        .waterfall-item .label { width: 180px; font-size: 0.85rem; }
+        .waterfall-item .bar-container { flex: 1; height: 28px; background: #f0f0f0; border-radius: 6px; overflow: hidden; }
+        .waterfall-item .bar { height: 100%; border-radius: 6px; transition: width 1s; }
+        .waterfall-item .value { width: 80px; text-align: right; font-weight: 600; font-size: 0.85rem; }
+        
+        .waterfall-target { background: #28a745; }
+        .waterfall-loss { background: #dc3545; }
+        .waterfall-actual { background: #0d6efd; }
+        
+        @media (max-width: 768px) {
+            .kpi-card .kpi-value { font-size: 1.4rem; }
+            .waterfall-item .label { width: 100px; font-size: 0.7rem; }
+            .waterfall-item .value { width: 60px; font-size: 0.7rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid px-4">
+        <!-- Header -->
+        <div class="header-section">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <h2 class="fw-bold"><i class="fas fa-industry me-2"></i>Plant Pulse</h2>
+                    <p class="mb-0 opacity-75">Isuzu Tada Plant · Production Loss Intelligence</p>
+                </div>
+                <div class="col-md-4 text-md-end">
+                    <span class="badge bg-success px-3 py-2"><i class="fas fa-circle text-warning me-1" style="font-size: 6px;"></i> Live</span>
+                    <p class="small mb-0 opacity-75 mt-1"><i class="far fa-clock me-1"></i>Updated: {{ last_update }}</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- KPI Cards Row -->
+        <div class="row g-3 mb-4" id="kpi-cards">
+            <div class="col-md-3 col-6">
+                <div class="kpi-card" style="border-left-color: #0d6efd;">
+                    <div class="kpi-label">🎯 Target Production</div>
+                    <div class="kpi-value" id="kpi-target">--</div>
+                </div>
+            </div>
+            <div class="col-md-3 col-6">
+                <div class="kpi-card" style="border-left-color: #28a745;">
+                    <div class="kpi-label">✅ Actual Production</div>
+                    <div class="kpi-value" id="kpi-actual">--</div>
+                    <div class="kpi-sub">Achievement: <span id="kpi-achievement">--</span></div>
+                </div>
+            </div>
+            <div class="col-md-3 col-6">
+                <div class="kpi-card" style="border-left-color: #dc3545;">
+                    <div class="kpi-label">📉 Production Loss</div>
+                    <div class="kpi-value" id="kpi-loss">--</div>
+                    <div class="kpi-sub">Units lost</div>
+                </div>
+            </div>
+            <div class="col-md-3 col-6">
+                <div class="kpi-card" style="border-left-color: #ff6b6b;">
+                    <div class="kpi-label">💰 Financial Impact</div>
+                    <div class="kpi-value" id="kpi-financial">--</div>
+                    <div class="kpi-sub">Estimated loss</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Feature 1: Production Loss Waterfall -->
+        <div class="row g-3 mb-4">
+            <div class="col-lg-7">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-chart-bar me-2 text-primary"></i>Production Loss Waterfall
+                        <small class="text-muted float-end">Feature 1: See where production was lost</small>
+                    </div>
+                    <div class="card-body">
+                        <div class="waterfall-container" id="waterfall-container">
+                            <!-- Populated by JavaScript -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <!-- Feature 2: Financial Impact -->
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-money-bill-wave me-2 text-success"></i>Monetary Impact
+                        <small class="text-muted float-end">Feature 2: How much money was lost</small>
+                    </div>
+                    <div class="card-body">
+                        <div id="financial-impact-container">
+                            <!-- Populated by JavaScript -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Feature 3: Auto Daily Summary -->
+        <div class="row g-3 mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-file-alt me-2 text-info"></i>Daily Executive Summary
+                        <small class="text-muted float-end">Feature 3: Management-ready narrative</small>
+                        <button class="btn btn-sm btn-outline-primary float-end me-2" onclick="copySummary()">
+                            <i class="fas fa-copy"></i> Copy
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="summary-box" id="daily-summary">
+                            <div class="text-muted text-center py-4">Loading summary...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Line Status Table -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-cogs me-2"></i>Production Line Status
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Line</th>
+                                        <th>Status</th>
+                                        <th>Today's Output</th>
+                                        <th>Target</th>
+                                        <th>Downtime Reason</th>
+                                        <th>Last Updated</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="line-status-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentData = null;
+
+        function getStatusBadge(status) {
+            const map = {'Running': 'badge-running', 'Stopped': 'badge-stopped', 'Idle': 'badge-idle'};
+            return `<span class="badge ${map[status] || 'badge-secondary'}">${status}</span>`;
+        }
+
+        function formatCurrency(amount) {
+            if (amount >= 10000000) {
+                return '₹' + (amount / 10000000).toFixed(1) + ' Cr';
+            } else if (amount >= 100000) {
+                return '₹' + (amount / 100000).toFixed(1) + ' L';
+            } else {
+                return '₹' + amount.toLocaleString();
+            }
+        }
+
+        function renderWaterfall(data) {
+            const container = document.getElementById('waterfall-container');
+            let html = '';
+            
+            // Target
+            html += `
+                <div class="waterfall-item">
+                    <div class="label"><strong>Target</strong></div>
+                    <div class="bar-container">
+                        <div class="bar waterfall-target" style="width: 100%;"></div>
+                    </div>
+                    <div class="value">${data.target}</div>
+                </div>
+            `;
+            
+            // Losses
+            data.loss_breakdown.forEach(loss => {
+                const pct = (loss.units / data.target) * 100;
+                html += `
+                    <div class="waterfall-item">
+                        <div class="label">- ${loss.category}</div>
+                        <div class="bar-container">
+                            <div class="bar waterfall-loss" style="width: ${pct}%; background: #dc3545;"></div>
+                        </div>
+                        <div class="value">-${loss.units}</div>
+                    </div>
+                `;
+            });
+            
+            // Actual
+            const actualPct = (data.actual / data.target) * 100;
+            html += `
+                <div class="waterfall-item">
+                    <div class="label"><strong>Actual Production</strong></div>
+                    <div class="bar-container">
+                        <div class="bar waterfall-actual" style="width: ${actualPct}%;"></div>
+                    </div>
+                    <div class="value"><strong>${data.actual}</strong></div>
+                </div>
+            `;
+            
+            // Summary
+            html += `
+                <div class="mt-3 p-2 bg-light rounded">
+                    <small>
+                        <strong>Largest Loss:</strong> ${data.top_loss ? data.top_loss.category : 'None'} 
+                        (${data.top_loss ? data.top_loss.units : 0} units, ${data.top_loss ? data.top_loss.percentage : 0}% of total loss)
+                    </small>
+                </div>
+            `;
+            
+            container.innerHTML = html;
+        }
+
+        function renderFinancialImpact(data) {
+            const container = document.getElementById('financial-impact-container');
+            
+            let html = `
+                <div class="financial-impact mb-3">
+                    <div class="text-center">
+                        <div class="small opacity-75">Total Estimated Financial Impact</div>
+                        <h3 class="fw-bold mb-0">${formatCurrency(data.total_financial_impact)}</h3>
+                        <small class="opacity-75">on ${data.total_loss} lost units</small>
+                    </div>
+                </div>
+            `;
+            
+            html += `<div class="small fw-bold mb-2">Loss Breakdown by Category:</div>`;
+            
+            data.loss_breakdown.forEach(loss => {
+                const pct = (loss.units / data.total_loss) * 100;
+                html += `
+                    <div class="loss-item">
+                        <span>${loss.category}</span>
+                        <span>
+                            <span class="fw-bold">${formatCurrency(loss.financial_impact)}</span>
+                            <span class="text-muted ms-2">(${pct.toFixed(0)}%)</span>
+                        </span>
+                    </div>
+                `;
+            });
+            
+            html += `
+                <div class="mt-2 pt-2 border-top">
+                    <small class="text-muted">
+                        Margin per vehicle: ${formatCurrency(data.margin_per_vehicle)}
+                    </small>
+                </div>
+            `;
+            
+            container.innerHTML = html;
+        }
+
+        function renderSummary(data) {
+            const container = document.getElementById('daily-summary');
+            
+            const topLoss = data.top_loss;
+            const topLossText = topLoss ? 
+                `${topLoss.category} (${topLoss.units} units, ${formatCurrency(topLoss.financial_impact)})` : 
+                'None';
+            
+            const summary = `
+                <div>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>📅 Date:</strong> ${data.date}</p>
+                            <p><strong>🎯 Target Production:</strong> ${data.target} units</p>
+                            <p><strong>✅ Actual Production:</strong> ${data.actual} units</p>
+                            <p><strong>📊 Achievement:</strong> ${data.achievement}%</p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>📉 Production Loss:</strong> ${data.total_loss} units</p>
+                            <p><strong>💰 Estimated Financial Impact:</strong> ${formatCurrency(data.total_financial_impact)}</p>
+                            <p><strong>⚠️ Major Loss Contributor:</strong><br>${topLossText}</p>
+                        </div>
+                    </div>
+                    <hr>
+                    <div class="row">
+                        <div class="col-12">
+                            <p><strong>📌 Recommendation:</strong><br>
+                            Prioritize root-cause investigation and preventive maintenance for 
+                            <strong>${topLoss ? topLoss.category : 'top loss contributor'}</strong> 
+                            to recover ${topLoss ? topLoss.units : 0} units (${formatCurrency(topLoss ? topLoss.financial_impact : 0)}).
+                            </p>
+                        </div>
+                    </div>
+                    <div class="text-muted small mt-2">
+                        <i class="far fa-clock"></i> Auto-generated on ${new Date().toLocaleString()}
+                    </div>
+                </div>
+            `;
+            
+            container.innerHTML = summary;
+        }
+
+        function updateLineStatus(statuses) {
+            const tbody = document.getElementById('line-status-body');
+            tbody.innerHTML = '';
+            statuses.forEach(line => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>${line.line}</strong></td>
+                        <td>${getStatusBadge(line.status)}</td>
+                        <td>${line.current_output} units</td>
+                        <td>${line.target_today} units</td>
+                        <td>${line.downtime_reason || '-'}</td>
+                        <td><small>${line.last_updated}</small></td>
+                    </tr>
+                `;
+            });
+        }
+
+        function updateDashboard() {
+            fetch('/api/dashboard_data')
+                .then(res => res.json())
+                .then(data => {
+                    currentData = data;
+                    
+                    // Update KPI cards
+                    document.getElementById('kpi-target').textContent = data.target;
+                    document.getElementById('kpi-actual').textContent = data.actual;
+                    document.getElementById('kpi-achievement').textContent = data.achievement + '%';
+                    document.getElementById('kpi-loss').textContent = data.total_loss;
+                    document.getElementById('kpi-financial').textContent = formatCurrency(data.total_financial_impact);
+                    
+                    // Render features
+                    renderWaterfall(data);
+                    renderFinancialImpact(data);
+                    renderSummary(data);
+                    updateLineStatus(data.line_status);
+                })
+                .catch(error => console.error('Error:', error));
+        }
+
+        function copySummary() {
+            const summary = document.getElementById('daily-summary').innerText;
+            navigator.clipboard.writeText(summary).then(() => {
+                alert('Summary copied to clipboard! 📋');
+            }).catch(() => {
+                // Fallback
+                const textarea = document.createElement('textarea');
+                textarea.value = summary;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                alert('Summary copied to clipboard! 📋');
+            });
+        }
+
+        // Initial load and auto-update every 30 seconds
+        updateDashboard();
+        setInterval(updateDashboard, 30000);
+    </script>
+</body>
+</html>
